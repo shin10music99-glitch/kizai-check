@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>本日の機材チェック</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;700&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    /* ===== デザイン変数（色・余白・文字）===== */
+    :root {
+      --color-bg: #f5f6f8;
+      --color-surface: #ffffff;
+      --color-text: #1f2328;
+      --color-text-sub: #59636e;
+      --color-border: #d0d7de;
+      --color-primary: #1a7f37;
+      --color-primary-text: #ffffff;
+      --color-selected-bg: #dafbe1;
+      --color-error: #cf222e;
+      --color-disabled: #8c959f;
+
+      --space-1: 8px;
+      --space-2: 16px;
+      --space-3: 24px;
+      --space-4: 32px;
+      --space-6: 48px;
+
+      --font-s: 12px;
+      --font-m: 16px;
+      --font-l: 24px;
+
+      --radius: 8px;
+      --tap: 48px; /* 指で押しやすい最小の高さ */
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: var(--space-2);
+      background: var(--color-bg);
+      color: var(--color-text);
+      font-family: 'Mulish', 'Noto Sans JP', sans-serif;
+      font-size: var(--font-m);
+      line-height: 1.5;
+    }
+
+    h1 { font-size: var(--font-l); margin: 0 0 var(--space-2); }
+    h2 { font-size: var(--font-m); margin: 0 0 var(--space-1); }
+
+    .card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      padding: var(--space-2);
+      margin-bottom: var(--space-2);
+    }
+
+    .hint { color: var(--color-text-sub); font-size: var(--font-s); margin: 0 0 var(--space-1); }
+
+    /* 機材チェックボックス（2列） */
+    .items { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); }
+
+    .check {
+      display: flex;
+      align-items: center;
+      gap: var(--space-1);
+      min-height: var(--tap);
+      padding: 0 var(--space-1);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      cursor: pointer;
+    }
+    .check input { width: 24px; height: 24px; margin: 0; flex-shrink: 0; }
+    .check.is-checked { background: var(--color-selected-bg); border-color: var(--color-primary); }
+    .check.is-disabled { color: var(--color-disabled); cursor: default; }
+
+    .check--none { margin-top: var(--space-1); font-weight: 700; }
+
+    /* 宛先の入力と候補 */
+
+    .input {
+      width: 100%;
+      min-height: var(--tap);
+      padding: 0 var(--space-2);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      font: inherit;
+    }
+
+    .suggest { list-style: none; margin: var(--space-1) 0 0; padding: 0; }
+    .suggest button {
+      width: 100%;
+      min-height: var(--tap);
+      padding: 0 var(--space-2);
+      text-align: left;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-top: none;
+      font: inherit;
+      color: inherit;
+    }
+    .suggest li:first-child button { border-top: 1px solid var(--color-border); border-radius: var(--radius) var(--radius) 0 0; }
+    .suggest li:last-child button { border-radius: 0 0 var(--radius) var(--radius); }
+    .suggest li:only-child button { border-radius: var(--radius); }
+    .suggest .yomi { color: var(--color-text-sub); font-size: var(--font-s); margin-left: var(--space-1); }
+
+    .chosen {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: var(--tap);
+      padding: 0 var(--space-2);
+      background: var(--color-selected-bg);
+      border: 1px solid var(--color-primary);
+      border-radius: var(--radius);
+      font-weight: 700;
+    }
+    .chosen button {
+      min-height: var(--tap);
+      background: none;
+      border: none;
+      color: var(--color-text-sub);
+      font: inherit;
+      font-size: var(--font-s);
+    }
+
+    /* 送信ボタン */
+    .submit {
+      width: 100%;
+      min-height: var(--tap);
+      border: none;
+      border-radius: var(--radius);
+      background: var(--color-primary);
+      color: var(--color-primary-text);
+      font: inherit;
+      font-weight: 700;
+    }
+    .submit:disabled { background: var(--color-disabled); }
+
+    .status { margin: var(--space-2) 0 0; min-height: var(--space-3); }
+    .status.is-error { color: var(--color-error); }
+
+    /* 非表示（他のdisplay指定より後に置く） */
+    .is-hidden { display: none; }
+  </style>
+</head>
+<body>
+  <h1>本日の機材チェック</h1>
+
+  <section class="card">
+    <h2>不足している機材</h2>
+    <p class="hint">ワゴン車と照らし合わせて、足りないものを全部選んでください。</p>
+    <div class="items" id="items"></div>
+    <label class="check check--none" id="noneLabel">
+      <input type="checkbox" id="none">
+      <span>不足なし</span>
+    </label>
+  </section>
+
+  <section class="card" id="toSection">
+    <h2>積み込みを頼む人</h2>
+    <p class="hint">名前かよみを1〜2文字入れると候補が出ます。</p>
+    <div id="chooser">
+      <input class="input" id="toInput" type="text" autocomplete="off" placeholder="例：やま">
+      <ul class="suggest" id="suggest"></ul>
+    </div>
+    <div class="chosen is-hidden" id="chosen">
+      <span id="chosenName"></span>
+      <button type="button" id="clearChosen">変更</button>
+    </div>
+  </section>
+
+  <button class="submit" id="submit" type="button" disabled>送信</button>
+  <p class="status" id="status" role="status"></p>
+
+  <!-- WOFF SDK（バージョンは Developer Console のドキュメントで最新を確認） -->
+  <script charset="utf-8" src="https://static.worksmobile.net/static/wm/woff/edge/3.6/sdk.js"></script>
+  <script>
+    /* ===== ここだけ書き換える ===== */
+    const WOFF_ID = 'ここにWOFF ID';
+    const GAS_URL = 'ここにGASのWebアプリURL（/exec で終わるもの）';
+    /* ============================== */
+
+    const state = { items: [], staff: [], profile: null, toName: '' };
+    const $ = (id) => document.getElementById(id);
+
+    /* ---- 表記ゆれをそろえる ---- */
+    const VARIANTS = { '髙': '高', '﨑': '崎', '嶋': '島', '邊': '辺', '邉': '辺', '濵': '浜', '濱': '浜', '齋': '斎', '齊': '斉', '澤': '沢', '櫻': '桜' };
+    function normalize(text) {
+      return String(text || '')
+        .normalize('NFKC')
+        .replace(/[\s　]/g, '')
+        .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)) // カタカナ→ひらがな
+        .replace(/./g, (c) => VARIANTS[c] || c)
+        .toLowerCase();
+    }
+
+    function findCandidates(query) {
+      const q = normalize(query);
+      if (!q) return [];
+      return state.staff
+        .filter((s) => normalize(s.name).includes(q) || normalize(s.yomi).includes(q))
+        .slice(0, 8);
+    }
+
+    /* ---- 画面の描画 ---- */
+    function renderItems() {
+      $('items').innerHTML = '';
+      state.items.forEach((name) => {
+        const label = document.createElement('label');
+        label.className = 'check';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = name;
+        input.className = 'item';
+        const span = document.createElement('span');
+        span.textContent = name;
+        label.append(input, span);
+        $('items').append(label);
+      });
+    }
+
+    function renderSuggest() {
+      const list = findCandidates($('toInput').value);
+      $('suggest').innerHTML = '';
+      list.forEach((s) => {
+        const li = document.createElement('li');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = s.name;
+        if (s.yomi) {
+          const y = document.createElement('span');
+          y.className = 'yomi';
+          y.textContent = s.yomi;
+          btn.append(y);
+        }
+        btn.addEventListener('click', () => choose(s.name));
+        li.append(btn);
+        $('suggest').append(li);
+      });
+    }
+
+    function choose(name) {
+      state.toName = name;
+      $('chosenName').textContent = name + ' さん';
+      $('chooser').classList.add('is-hidden');
+      $('chosen').classList.remove('is-hidden');
+      refresh();
+    }
+
+    function clearChoice() {
+      state.toName = '';
+      $('toInput').value = '';
+      $('suggest').innerHTML = '';
+      $('chosen').classList.add('is-hidden');
+      $('chooser').classList.remove('is-hidden');
+      refresh();
+    }
+
+    function selectedItems() {
+      return [...document.querySelectorAll('.item:checked')].map((i) => i.value);
+    }
+
+    /* 選択状態に合わせて見た目と送信ボタンを更新 */
+    function refresh() {
+      const none = $('none').checked;
+      document.querySelectorAll('.item').forEach((input) => {
+        input.disabled = none;
+        if (none) input.checked = false;
+        input.parentElement.classList.toggle('is-checked', input.checked);
+        input.parentElement.classList.toggle('is-disabled', none);
+      });
+      $('noneLabel').classList.toggle('is-checked', none);
+      $('toSection').classList.toggle('is-hidden', none);
+
+      const ready = none || (selectedItems().length > 0 && state.toName !== '');
+      $('submit').disabled = !ready || !state.profile;
+    }
+
+    function showStatus(text, isError) {
+      $('status').textContent = text;
+      $('status').classList.toggle('is-error', !!isError);
+    }
+
+    /* ---- 送信 ---- */
+    async function submit() {
+      $('submit').disabled = true;
+      showStatus('送信中…');
+      const none = $('none').checked;
+      const payload = {
+        kind: 'woff',
+        userId: state.profile.userId,
+        displayName: state.profile.displayName,
+        noShortage: none,
+        items: none ? [] : selectedItems(),
+        toName: none ? '' : state.toName
+      };
+      try {
+        // text/plain にすると GAS へのクロスドメイン送信で事前確認が発生しない
+        const res = await fetch(GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '送信に失敗しました');
+        showStatus(data.message + '。この画面は閉じて大丈夫です。');
+        setTimeout(() => { if (woff.isInClient()) woff.closeWindow(); }, 1500);
+      } catch (err) {
+        showStatus(err.message, true);
+        refresh();
+      }
+    }
+
+    /* ---- 起動 ---- */
+    async function start() {
+      $('none').addEventListener('change', refresh);
+      $('items').addEventListener('change', refresh);
+      $('toInput').addEventListener('input', renderSuggest);
+      $('clearChosen').addEventListener('click', clearChoice);
+      $('submit').addEventListener('click', submit);
+
+      try {
+        const res = await fetch(GAS_URL);
+        const data = await res.json();
+        state.items = data.items;
+        state.staff = data.staff;
+        renderItems();
+      } catch (err) {
+        showStatus('機材リストを読み込めませんでした。通信状況を確認してください。', true);
+        return;
+      }
+
+      try {
+        await woff.init({ woffId: WOFF_ID });
+        if (!woff.isLoggedIn()) {
+          woff.login();
+          return;
+        }
+        state.profile = await woff.getProfile();
+      } catch (err) {
+        showStatus('ユーザー情報を取得できませんでした。LINE WORKS アプリから開いてください。', true);
+      }
+      refresh();
+    }
+
+    start();
+  </script>
+</body>
+</html>
